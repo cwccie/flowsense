@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  flow-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: flowsense-collector
+    command: ["ingest", "/data/flows.json", "-o", "/data/normalized.json", "--stats"]
+    volumes:
+      - flow-data:/data
+    restart: "no"
+    networks:
+      - flowsense-net
+
+  detection-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: flowsense-engine
+    command: ["detect", "/data/flows.json", "-o", "/data/detections.json", "--model", "gcn"]
+    volumes:
+      - flow-data:/data
+    depends_on:
+      flow-collector:
+        condition: service_completed_successfully
+    restart: "no"
+    networks:
+      - flowsense-net
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: flowsense-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: flowsense
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/flowsense.json
+    volumes:
+      - flow-data:/data:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - flowsense-net
+
+volumes:
+  flow-data:
+  grafana-data:
+
+networks:
+  flowsense-net:
+    driver: bridge
